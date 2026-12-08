@@ -299,22 +299,6 @@ body.board { overflow: hidden; height: 100vh; height: 100dvh; position: fixed; i
 .c-text { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .c-meta { color: var(--muted); font-size: 12px; }
 
-.thread {
-  position: fixed; z-index: 25; width: 320px; max-height: 60vh; display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgb(0 0 0 / 0.16);
-}
-.thread .head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--line); }
-.thread .head .grow { font-weight: 600; }
-.thread .x { border: 0; background: none; font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; color: var(--muted); }
-.thread .items { overflow: auto; }
-.thread .items:empty { display: none; }
-.thread .item-c { display: flex; gap: 8px; padding: 8px 10px; }
-.thread .meta { font-size: 12px; color: var(--muted); }
-.thread .meta b { color: var(--ink); }
-.thread .body { overflow-wrap: anywhere; }
-.thread .resolved-by { padding: 4px 10px; color: var(--muted); font-size: 12px; }
-.thread form { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
-.thread textarea { font: inherit; width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--surface); }
 .chip { display: inline-block; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 6px; border-radius: 4px; background: var(--link-bg); color: var(--link); border: 0; cursor: pointer; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.gone { background: var(--gone-bg); color: var(--muted); text-decoration: line-through; }
 
@@ -382,7 +366,6 @@ body.zoomed .canvas-only { display: none; }
   .btn { height: 40px; }
   .btn.sm { height: 36px; }
   .tab { height: 34px; padding: 0 12px; }
-  .thread .x { padding: 8px 12px; }
   .c-row { padding-top: 12px; padding-bottom: 12px; }
   input, textarea, select { font-size: 16px; }
 }
@@ -414,7 +397,6 @@ body.zoomed .canvas-only { display: none; }
   .caps.two { grid-template-columns: minmax(0, 1fr); }
   .onion input { width: 120px; }
   .layout { grid-template-columns: minmax(0, 1fr); padding: calc(var(--bar-h) + 10px) 8px 24px; gap: 10px; }
-  .thread { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 60dvh; }
   .toast { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 24px); }
   .pinned-bar { font-size: 12px; padding-left: 12px; }
   .board-row { flex-wrap: wrap; }

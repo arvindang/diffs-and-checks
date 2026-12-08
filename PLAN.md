@@ -118,6 +118,7 @@ How to capture depends on the app: Playwright for web apps (fixed viewports per 
 - **Video or GIF captures** for checks that are about motion.
 - **Accessibility facts** per capture (contrast, tap target sizes) computed locally and attached as notes.
 - **Manual layout**: drag cards on the canvas, kept per board.
+- **Thumbnails for the zoomed-out canvas** (deferred Dec 8): cards load every capture at full size today, which is fine for small boards. When boards get heavy, serve a small version on the canvas and the full PNG only zoomed in. Two ways: the agent uploads a thumbnail with each capture (`add_capture` takes it alongside the full image; the Worker still never decodes pixels), or Cloudflare Images resizing on `/i/<id>` (paid, no agent change).
 - **Accounts and private boards and images** via Dang Design accounts (`~/Projects/dangdesign-accounts`), ported the way Divs & Spans did it: `/w/<slug>/b/<board>`, OAuth on the workspace MCP endpoint, read-only when the plan lapses.
 
 ## Repo conventions (match the siblings)

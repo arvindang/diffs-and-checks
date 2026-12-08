@@ -89,12 +89,9 @@ const canvas = initCanvas({
   onZoom: (z) => ($("zoomLabel").querySelector(".z")!.textContent = `${Math.round(z * 100)}%`),
 });
 const detail = initDetail({
-  select: (refs) => {
-    select(refs);
-    // in comment mode a click or drag on a capture starts a comment there
-    const spot = comments.mode() ? selection.find((s) => parseRef(s)?.spot) : null;
-    if (spot) comments.startDraft(spot);
-  },
+  select: (refs) => select(refs),
+  // releasing a click or a drag on a capture opens the comment box on that spot or region
+  onSpot: (ref) => comments.startDraft(ref),
   selection: () => selection,
   afterRender: () => {
     comments.draw();
@@ -390,6 +387,10 @@ const ctx: BoardCtx = {
   link: linkFor,
 };
 const comments = initComments(ctx, {
+  // a closed comment (or a discarded draft) takes its box with it: back to the whole frame
+  onClose: () => {
+    if (zoomed && selection.some((s) => parseRef(s)?.spot)) select([zoomed]);
+  },
   // Comments and History share the right side: opening one closes the other
   onMode: (on) => {
     if (on && !isHidden("historyPanel")) {

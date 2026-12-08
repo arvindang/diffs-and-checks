@@ -18,7 +18,7 @@ const refLabel = (ref: string) => (ref ? `#${ref}` : "whole board");
 
 type Filter = "open" | "resolved";
 
-export function initComments(ctx: BoardCtx, hooks: { onMode(on: boolean): void }) {
+export function initComments(ctx: BoardCtx, hooks: { onMode(on: boolean): void; onClose?(): void }) {
   const pop = $("thread"), panel = $("commentsPanel");
   const list = $("commentsList"), scopeEl = $("commentsScope");
   const nameInput = panel.querySelector<HTMLInputElement>("input[name=me]")!;
@@ -180,9 +180,23 @@ export function initComments(ctx: BoardCtx, hooks: { onMode(on: boolean): void }
       const row = list.querySelector<HTMLElement>(`.c-row[data-row="${"draft" in active ? "" : active.id}"]`)?.getBoundingClientRect();
       if (row && row.height) y = row.top;
     }
-    pop.style.left = `${clamp(x, minX, Math.max(minX, maxX))}px`;
-    pop.style.top = `${clamp(y, top0, Math.max(top0, innerHeight - h - 8))}px`;
+    x = clamp(x, minX, Math.max(minX, maxX));
+    y = clamp(y, top0, Math.max(top0, innerHeight - h - 8));
+    // never cover the box it's about: right of it, else left, else below, else above
+    const box = regionEl()?.getBoundingClientRect();
+    if (box && box.width && x < box.right && x + w > box.left && y < box.bottom && y + h > box.top) {
+      const fitsY = (yy: number) => yy >= top0 && yy + h <= innerHeight - 8;
+      const ty = clamp(box.top, top0, Math.max(top0, innerHeight - h - 8));
+      if (box.right + 10 <= maxX) (x = box.right + 10), (y = ty);
+      else if (box.left - w - 10 >= minX) (x = box.left - w - 10), (y = ty);
+      else if (fitsY(box.bottom + 10)) (x = clamp(box.left, minX, Math.max(minX, maxX))), (y = box.bottom + 10);
+      else if (fitsY(box.top - h - 10)) (x = clamp(box.left, minX, Math.max(minX, maxX))), (y = box.top - h - 10);
+    }
+    pop.style.left = `${x}px`;
+    pop.style.top = `${y}px`;
   }
+  /** The region a draft or the open thread points at, when it's a box on screen. */
+  const regionEl = () => document.querySelector<HTMLElement>(".mark.region.thread") ?? (active && "draft" in active ? document.querySelector<HTMLElement>(".mark.region.sel") : null);
   document.addEventListener("scroll", placePopover, { passive: true, capture: true });
   addEventListener("resize", placePopover);
 
@@ -237,6 +251,7 @@ export function initComments(ctx: BoardCtx, hooks: { onMode(on: boolean): void }
     setUrlThread(null);
     pop.hidden = true;
     draw();
+    hooks.onClose?.();
   }
   function startDraft(ref: string) {
     const v = ctx.view();

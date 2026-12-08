@@ -10,7 +10,7 @@ import { clamp } from "./shared";
 
 export type Mode = "side" | "onion" | "diff";
 
-export function initDetail(opts: { select(refs: string[]): void; selection(): string[]; afterRender(): void }) {
+export function initDetail(opts: { select(refs: string[]): void; selection(): string[]; afterRender(): void; onSpot?(ref: string): void }) {
   const root = $("detail"), main = $("dMain"), titleEl = $("dTitle"), tools = $("dTools"), pos = $("dPos"), flowsEl = $("dFlows");
   let mode: Mode = prefs.get<Mode>("mode", "side");
   let onion = prefs.get<number>("onion", 50);
@@ -226,6 +226,8 @@ export function initDetail(opts: { select(refs: string[]): void; selection(): st
     const spot: Ref["spot"] = d.band ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] : a;
     const ref = refFor(frame, d.shot.dataset.vp!, d.shot.dataset.side as Side, spot);
     opts.select(e.shiftKey ? [...opts.selection(), ref] : [ref]);
+    // a click or a drag on a capture opens a comment on that spot (Shift adds to the selection instead)
+    if (!e.shiftKey) opts.onSpot?.(ref);
   });
 
   root.addEventListener("click", (e) => {

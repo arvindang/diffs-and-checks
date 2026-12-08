@@ -54,7 +54,7 @@ Same shell as Divs & Spans and Infinite CAD: every control shows its key, and to
 | Click a frame | Zoom into its diff |
 | J / K, Tab / Shift+Tab | Next / previous frame (← / → when zoomed in) |
 | O / D / 1–3 | Zoomed in: onion skin / pixel diff / viewport |
-| Click / drag a capture | Point at a spot / a region |
+| Click / drag a capture | Comment on that spot / region: the comment box opens there (Esc discards it). A comment's box shows again when you open the comment |
 | ⌘C / Ctrl+C | Copy a link to the selection (or the board); copies highlighted text instead when there is some |
 | C | Comment mode: click a frame or a spot to comment on it; with a spot selected, comment on it. The panel lists threads (only the zoomed frame's when zoomed in) |
 | Shift+C | Show resolved threads |
