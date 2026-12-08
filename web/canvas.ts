@@ -176,8 +176,30 @@ export function initCanvas(opts: { onOpen(id: string): void }) {
   };
   stage.addEventListener("pointerup", up);
   stage.addEventListener("pointercancel", up);
+  // Safari's trackpad pinch arrives as gesture* events (and sometimes as ctrl+wheel too). Never let it zoom the
+  // page: on the canvas it zooms the canvas; zoomed into a frame it does nothing.
+  type GestureLike = Event & { scale: number; clientX: number; clientY: number };
+  let gesture: { scale: number; viaWheel: boolean } | null = null;
+  const onGesture = (ev: Event) => {
+    const e = ev as GestureLike;
+    e.preventDefault();
+    if (!stage.getClientRects().length || document.body.classList.contains("zoomed") || pointers.size) return;
+    if (e.type === "gestureend") return void (gesture = null);
+    if (!(e.scale > 0 && Number.isFinite(e.scale))) return;
+    if (e.type === "gesturestart" || !gesture) return void (gesture = { scale: e.scale, viaWheel: false });
+    const step = clamp(e.scale / gesture.scale, 0.5, 2);
+    gesture.scale = e.scale;
+    if (gesture.viaWheel) return;
+    const r = stage.getBoundingClientRect();
+    zoomAt(step, e.clientX - r.left, e.clientY - r.top);
+  };
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) addEventListener(type, onGesture, { passive: false });
+  // a pinch (ctrl+wheel) anywhere else on the page must not zoom the page either
+  addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+
   stage.addEventListener("wheel", (e) => {
     e.preventDefault();
+    if (e.ctrlKey && gesture) gesture.viaWheel = true;
     const r = stage.getBoundingClientRect();
     // a pinch (ctrlKey) or a mouse wheel zooms; a trackpad's two-finger scroll pans
     const mouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Number.isInteger(e.deltaY));

@@ -108,7 +108,7 @@ How to capture depends on the app: Playwright for web apps (fixed viewports per 
 - **Canvas** (`/b/<board>`, zoomed out): an infinite pan/zoom canvas like Miro. Each frame is a card (its after capture, title, a badge for before vs after and for what changed since last round, comment count); flows are arrows between cards, with labels. Laid out automatically, left to right by the flows; frames outside any flow sit in a grid below. Unchanged screens read quieter so the eye goes to what changed. The board note sits beside it.
 - **Diff view** (click a card, zoomed in): before and after side by side, a swipe/onion slider, a pixel-diff overlay, viewport tabs, pins at points and regions, the frame's note and threads. Esc zooms back out.
 - **Repo page** (`/r/<repo>`): boards, recipe, viewports.
-- **Keyboard first**, each with a visible `<kbd>` hint: `F` fit, `+`/`-` zoom, `J`/`K` next/previous frame, `O` onion skin, `D` diff overlay, `1`–`3` viewport, `C` comment, `⌘C` copy link, `Esc` back to the canvas.
+- **Keyboard first**, each with a visible `<kbd>` hint: `F` fit, `+`/`-` zoom, `J`/`K` next/previous frame, `O` onion skin, `D` diff overlay, `1`–`3` viewport, `C` comment, `N` side panel, `⌘C` copy link, `Esc` back to the canvas.
 - Live updates over WebSocket while a round is capturing. Phone layout: pinch-zoom canvas, stacked diff view.
 
 ## Extras (after v1)

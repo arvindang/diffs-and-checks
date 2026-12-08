@@ -162,9 +162,10 @@ function copyLink(refs = selection) {
   copyText(linkFor(refs), refs.length ? `Copied ${refs.map((s) => `#${s}`).join(", ")}` : "Copied the board link");
 }
 
-/** Side panel (PR note, comments) on the canvas. */
+/** Side panel: round, PR note and comments on the canvas; flows, note and comments zoomed in. */
 function togglePanel(open = $("sidePanel").hidden) {
   $("sidePanel").hidden = !open;
+  document.body.classList.toggle("panel-off", !open);
   $("panelBtn").setAttribute("aria-pressed", String(open));
   prefs.set("panel", open);
 }
@@ -338,7 +339,7 @@ document.addEventListener("keydown", (e) => {
     case "KeyJ": case "ArrowRight": if (!zoomed && e.code === "ArrowRight") return; step(1); break;
     case "KeyK": case "ArrowLeft": if (!zoomed && e.code === "ArrowLeft") return; step(-1); break;
     case "KeyC": startComment(); break;
-    case "KeyN": if (zoomed) return; togglePanel(); break;
+    case "KeyN": togglePanel(); break;
     case "KeyF": if (zoomed) return; canvas.fit(); break;
     case "Equal": case "NumpadAdd": if (zoomed) return; canvas.zoomIn(); break;
     case "Minus": case "NumpadSubtract": if (zoomed) return; canvas.zoomOut(); break;

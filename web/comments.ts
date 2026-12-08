@@ -153,6 +153,16 @@ export function initComments(ctx: BoardCtx) {
         y = Math.max(top0, a.top);
       }
     }
+    // Never cover the comment list: keep left of whichever side column is showing.
+    const side = [...document.querySelectorAll<HTMLElement>("#sidePanel, .detail-side")].find((el) => el.getClientRects().length)?.getBoundingClientRect();
+    if (side && side.width && x + w > side.left - 8) {
+      x = side.left - w - 12;
+      if (!a || a.left >= side.left) {
+        // opened from the list (or nothing to point at): line up with the clicked row
+        const row = document.querySelector<HTMLElement>(`.c-row[data-row="${"draft" in active ? "" : active.id}"]`)?.getBoundingClientRect();
+        if (row && row.left >= side.left) y = row.top;
+      }
+    }
     pop.style.left = `${clamp(x, 8, Math.max(8, innerWidth - w - 8))}px`;
     pop.style.top = `${clamp(y, top0, Math.max(top0, innerHeight - h - 8))}px`;
   }

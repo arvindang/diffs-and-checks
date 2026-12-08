@@ -43,7 +43,7 @@ The agent posts the PR comment (thumbnails, flows, open comments, the link) with
 
 ## Viewer keys
 
-`F` fit, `+`/`-` zoom, `J`/`K` next/previous frame, `O` onion skin, `D` diff overlay, `1`–`3` viewport, `C` comment, `⌘C` copy link, `Esc` back to the canvas.
+`F` fit, `+`/`-` zoom, `J`/`K` next/previous frame, `O` onion skin, `D` diff overlay, `1`–`3` viewport, `C` comment, `N` side panel, `⌘C` copy link, `Esc` back to the canvas.
 
 ## Deploy
 

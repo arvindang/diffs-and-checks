@@ -20,7 +20,7 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; }
+html, body { margin: 0; overscroll-behavior: none; }
 body { background: var(--bg); min-height: 100vh; }
 button { font: inherit; color: inherit; }
 a { color: #2945a8; }
@@ -105,7 +105,7 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 .panel-head .sub { text-transform: none; letter-spacing: 0; font-weight: 400; }
 
 /* ---------- canvas ---------- */
-body.board { overflow: hidden; height: 100vh; height: 100dvh; }
+body.board { overflow: hidden; height: 100vh; height: 100dvh; position: fixed; inset: 0; }
 .branch { color: var(--muted); font-size: 12px; }
 .branch code { font-size: 11px; }
 .stage {
@@ -185,6 +185,8 @@ body.zoomed .side { display: none; }
 .d-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .detail-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 16px 16px 60px; align-items: start; }
 .detail-main { min-width: 0; }
+body.panel-off .detail-body { grid-template-columns: minmax(0, 1fr); }
+body.panel-off .detail-side { display: none; }
 .detail-side { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 4px; }
 .side-h { margin: 12px 0 4px; font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .detail-side .side-h:first-child { margin-top: 0; }
