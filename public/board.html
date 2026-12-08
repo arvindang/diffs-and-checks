@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diffs &amp; Checks</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<link rel="modulepreload" href="/js/board.js">
+</head>
+<body class="board">
+<header class="bar" id="bar">
+  <a class="brand" href="/" title="Diffs &amp; Checks"><img src="/favicon.svg" alt="" width="20" height="20"><span class="hide-sm">Diffs &amp; Checks</span></a>
+  <span class="sep hide-sm"></span>
+  <span class="crumb" id="crumb"></span>
+  <span class="branch hide-md" id="branch"></span>
+  <span id="statusPill"></span>
+  <span class="dot" id="liveDot" title="Connecting…"></span>
+  <span class="spacer"></span>
+  <select id="roundPick" class="round-pick" aria-label="Round" hidden></select>
+  <button class="btn canvas-only" id="panelBtn" data-act="panel" aria-pressed="true" title="PR note and comments">Notes<span class="count" id="commentCount"></span> <kbd>N</kbd></button>
+  <button class="btn primary" data-act="copy" title="Copy a link to what you're looking at">Copy<span class="hide-sm"> link</span> <kbd data-mod-c>⌘C</kbd></button>
+</header>
+
+<div class="banners">
+  <div class="working" id="capturing" hidden><span class="pulse"></span><span id="capturingText"></span></div>
+  <div class="pinned-bar" id="readOnly" hidden></div>
+</div>
+
+<main class="stage" id="stage" aria-label="Canvas: every frame and the flows between them. Click a frame to see its diff.">
+  <div class="world" id="world"></div>
+  <div class="canvas-empty" id="canvasEmpty" hidden></div>
+  <div class="zoom-tools">
+    <button class="btn sm" data-act="zoom-out" title="Zoom out (−)">−</button>
+    <button class="btn sm" data-act="fit" title="Fit everything (F)">Fit <kbd>F</kbd></button>
+    <button class="btn sm" data-act="zoom-in" title="Zoom in (+)">+</button>
+  </div>
+</main>
+
+<aside class="side" id="sidePanel" aria-label="PR note and comments" hidden>
+  <div class="side-scroll">
+    <section class="side-sec">
+      <h2 class="panel-head"><span>Round</span></h2>
+      <div class="round-info" id="roundInfo"></div>
+    </section>
+    <section class="side-sec">
+      <h2 class="panel-head"><span>PR note</span></h2>
+      <div class="note side-note" data-note=""></div>
+    </section>
+    <section class="side-sec">
+      <h2 class="panel-head"><span>Comments</span><span class="grow"></span><label class="check-box"><input type="checkbox" name="resolved"> Resolved</label></h2>
+      <div class="side-sub">
+        <label class="me">You <input name="me" maxlength="40" spellcheck="false" aria-label="Your name on comments and notes"></label>
+        <button class="btn sm" data-act="board-comment" title="A comment on the whole board (C)">Comment <kbd>C</kbd></button>
+      </div>
+      <div class="list" id="commentsList"></div>
+    </section>
+  </div>
+</aside>
+
+<section class="detail" id="detail" hidden aria-label="Frame diff">
+  <div class="detail-bar">
+    <button class="btn" data-act="back" title="Back to the canvas (Esc)">← Canvas <kbd>Esc</kbd></button>
+    <span class="stepper"><button class="btn sm" data-act="prev" title="Previous frame (K or ←)">‹ <kbd>K</kbd></button><span class="pos" id="dPos"></span><button class="btn sm" data-act="next" title="Next frame (J or →)"><kbd>J</kbd> ›</button></span>
+    <div class="d-title" id="dTitle"></div>
+    <span class="spacer"></span>
+    <div class="d-tools" id="dTools"></div>
+    <button class="btn sm" data-act="comment" title="Comment on the selected spot, or the frame">Comment <kbd>C</kbd></button>
+    <button class="btn sm hide-sm" data-act="link" title="Copy a link to this frame">Link</button>
+  </div>
+  <div class="detail-body">
+    <div class="detail-main" id="dMain"></div>
+    <aside class="detail-side">
+      <div id="dFlows"></div>
+      <h3 class="side-h">Note</h3>
+      <div class="note" id="dNote"></div>
+      <h3 class="side-h">Comments</h3>
+      <div class="list" id="frameThreads"></div>
+    </aside>
+  </div>
+</section>
+
+<div class="thread" id="thread" hidden>
+  <div class="head"></div>
+  <div class="items"></div>
+  <form><textarea rows="3"></textarea><div class="form-row"><span class="grow"></span><button type="submit" class="btn sm primary">Reply</button></div></form>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<footer class="hints">
+  <span class="h-canvas"><kbd>Click</kbd> a frame: see its diff</span>
+  <span class="h-canvas"><kbd>Drag</kbd> pan</span>
+  <span class="h-canvas"><kbd>Scroll</kbd> or pinch: zoom</span>
+  <span class="h-canvas"><kbd>F</kbd> fit</span>
+  <span class="h-canvas"><kbd>+</kbd><kbd>−</kbd> zoom</span>
+  <span class="h-canvas"><kbd>J</kbd> first frame</span>
+  <span class="h-canvas"><kbd>N</kbd> notes</span>
+  <span class="h-detail"><kbd>Click</kbd> a capture: point</span>
+  <span class="h-detail"><kbd>Drag</kbd> region</span>
+  <span class="h-detail"><kbd>J</kbd><kbd>K</kbd> next / previous</span>
+  <span class="h-detail"><kbd>O</kbd> onion</span>
+  <span class="h-detail"><kbd>D</kbd> diff</span>
+  <span class="h-detail"><kbd>1</kbd>–<kbd>3</kbd> viewport</span>
+  <span class="h-detail"><kbd>Esc</kbd> canvas</span>
+  <span><kbd>C</kbd> comment</span>
+  <span><kbd data-mod-c>⌘C</kbd> copy link</span>
+</footer>
+<script type="module" src="/js/board.js"></script>
+</body>
+</html>

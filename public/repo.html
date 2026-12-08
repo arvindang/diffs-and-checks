@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diffs &amp; Checks</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="repo">
+<header class="bar" id="bar">
+  <a class="brand" href="/" title="Diffs &amp; Checks"><img src="/favicon.svg" alt="" width="20" height="20"><span class="hide-sm">Diffs &amp; Checks</span></a>
+  <span class="sep hide-sm"></span>
+  <span class="crumb"><span id="repoName">…</span></span>
+  <span class="spacer"></span>
+  
+</header>
+<div class="layout">
+  <main class="main">
+    <section class="panel boards-panel">
+      <h2 class="panel-head"><span>Boards</span><span class="grow"></span><span class="sub" id="boardsMeta"></span></h2>
+      <div class="boards" id="boards"><p class="empty-note">Loading…</p></div>
+    </section>
+  </main>
+  <aside class="aside">
+    <section class="panel">
+      <h2 class="panel-head"><span>Run recipe</span></h2>
+      <div class="note recipe" id="recipe"></div>
+    </section>
+    <section class="panel">
+      <h2 class="panel-head"><span>Viewports</span><span class="grow"></span><span class="sub">set by the agent</span></h2>
+      <ul class="viewports" id="viewports"></ul>
+    </section>
+  </aside>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="/js/repo.js"></script>
+</body>
+</html>

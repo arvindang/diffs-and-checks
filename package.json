@@ -1,0 +1,25 @@
+{
+  "name": "diffs-and-checks",
+  "version": "0.1.0",
+  "description": "Diffs & Checks — a PR visual-review board that agents fill in over MCP, with links to exact screens, spots and checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:web": "esbuild web/board.ts web/repo.ts --bundle --format=esm --target=es2022 --platform=browser --minify --outdir=public/js",
+    "dev": "wrangler dev --port 8789 --host localhost:8789",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p . && tsc -p web",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "license": "FSL-1.1-ALv2",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.1"
+  }
+}

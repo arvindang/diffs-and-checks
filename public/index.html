@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diffs &amp; Checks — visual review boards for pull requests</title>
+<meta name="description" content="Your agent captures each PR's screens before and after, plus a checklist of what to try. You mark each one pass, fail or question and point at exact spots with links.">
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="home">
+<main class="home-main">
+  <div class="home-card">
+    <h1><img src="/favicon.svg" alt="" width="30" height="30">Diffs &amp; Checks</h1>
+    <p class="lede">A review board for every pull request: your agent runs both branches, captures the screens the PR changes before and after, and writes a checklist of what to try. You mark each one pass, fail or question, point at exact spots with links, and the agent reads your verdicts back and fixes what failed.</p>
+    <h3>MCP server</h3>
+    <div class="field"><input id="mcpUrl" readonly aria-label="MCP server URL"><button class="btn" id="copyMcp" type="button">Copy</button></div>
+    <p class="home-note">Add it to your agent, then ask it to put your open PR on a board. It replies with the board's link.</p>
+  </div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="/js/repo.js"></script>
+</body>
+</html>

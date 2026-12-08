@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "diffs-and-checks",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "build": { "command": "npm run build:web", "watch_dir": ["src", "web"] },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/b/*", "/r/*", "/i/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "BOARDS", "class_name": "ReviewBoard" },
+      { "name": "REPOS", "class_name": "RepoFile" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReviewBoard", "RepoFile"] }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "diffs-and-checks-media" }],
+  "analytics_engine_datasets": [{ "binding": "EVENTS", "dataset": "diffs_and_checks_events" }],
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,6 @@
+node_modules
+.wrangler
+public/js
+.dev.vars
+.DS_Store
+.claude/settings.local.json
