@@ -1,6 +1,6 @@
 // The zoomed-in view: one frame's before | after, with onion skin (O), a pixel-diff overlay (D), viewport tabs (1–3),
 // and point/region pins: a click on a capture drops a point, a drag draws a region, in the capture's own pixels.
-// Its note and comment threads sit beside it.
+// Its flows sit beside it; its note and threads are in the Notes and Comments panels.
 import type { BoardView, CaptureView, FrameView, Side } from "../src/collab.ts";
 import { formatRef, parseRef, type Ref } from "../src/schema.ts";
 import { changeBadge, diffBadge } from "./canvas";
@@ -11,7 +11,7 @@ import { clamp } from "./shared";
 export type Mode = "side" | "onion" | "diff";
 
 export function initDetail(opts: { select(refs: string[]): void; selection(): string[]; afterRender(): void }) {
-  const root = $("detail"), main = $("dMain"), titleEl = $("dTitle"), tools = $("dTools"), pos = $("dPos"), flowsEl = $("dFlows"), noteEl = $("dNote");
+  const root = $("detail"), main = $("dMain"), titleEl = $("dTitle"), tools = $("dTools"), pos = $("dPos"), flowsEl = $("dFlows");
   let mode: Mode = prefs.get<Mode>("mode", "side");
   let onion = prefs.get<number>("onion", 50);
   /** The viewport picked with the tabs or 1–3; frames without it show their first. */
@@ -98,10 +98,6 @@ export function initDetail(opts: { select(refs: string[]): void; selection(): st
     flowsEl.innerHTML = into.length || out.length
       ? `${into.length ? `<h3 class="side-h">Comes from</h3><ul class="flows">${into.map((x) => row(x.from, x.label, "from")).join("")}</ul>` : ""}${out.length ? `<h3 class="side-h">Goes to</h3><ul class="flows">${out.map((x) => row(x.to, x.label, "to")).join("")}</ul>` : ""}`
       : "";
-    if (noteEl.dataset.note !== f.id) {
-      noteEl.dataset.note = f.id;
-      delete noteEl.dataset.sig;
-    }
     drawMarks();
     fillDiffs();
     opts.afterRender();

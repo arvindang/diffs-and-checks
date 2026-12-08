@@ -9,7 +9,7 @@ import { initComments } from "./comments";
 import { initDetail } from "./detail";
 import { $, HttpError, MOD, ago, api, copyText, escapeHtml, hasTextSelection, inField, prefs, toast } from "./host";
 import { initNotes } from "./notes";
-import type { BoardCtx } from "./shared";
+import { type BoardCtx, clamp } from "./shared";
 
 const boardId = location.pathname.match(/^\/b\/([a-z0-9]{6,32})\/?$/)?.[1] ?? "";
 
@@ -65,14 +65,11 @@ function renderHead() {
   const pill = PILL[v.status];
   $("statusPill").innerHTML = pill ? `<span class="pill s-${v.status}">${pill}</span>` : "";
 
-  const pick = $<HTMLSelectElement>("roundPick");
-  const rounds = v.rounds.filter((r) => r.finishedAt != null && r.n <= v.latest).sort((a, b) => b.n - a.n);
-  pick.hidden = rounds.length < 2;
-  pick.innerHTML = rounds.map((r) => `<option value="${r.n}"${r.n === v.round ? " selected" : ""}>Round ${r.n}${r.n === v.latest ? " (latest)" : ""}</option>`).join("");
-  const round = v.rounds.find((r) => r.n === v.round);
-  $("roundInfo").innerHTML = v.latest
-    ? `Round ${v.round}${v.latest > 1 ? ` of ${v.latest}` : ""}${round?.finishedAt ? ` · ${ago(round.finishedAt, true)}` : ""}${round?.by ? ` · ${escapeHtml(round.by)}` : ""}${round?.summary ? `<p>${escapeHtml(round.summary)}</p>` : ""}${v.imagesPurged ? `<p class="nts">Images were deleted 30 days after the last round. Notes and comments remain.</p>` : ""}`
-    : "";
+  const ver = $("version");
+  ver.hidden = !v.latest;
+  ver.textContent = v.latest > 1 ? `r${v.round} of ${v.latest}` : `r${v.round}`;
+  document.body.classList.toggle("pinned", readOnly());
+  renderHistory();
 
   const cap = v.capturing;
   $("capturing").hidden = !cap;
@@ -81,14 +78,23 @@ function renderHead() {
     $("capturingText").textContent = `Capturing round ${cap.round}… (${planned ? `${got}/${planned}` : `${got} received`})${cap.task ? ` · ${cap.task}` : ""}`;
   }
   $("readOnly").hidden = !readOnly();
-  if (readOnly()) $("readOnly").innerHTML = `<span>Round ${v.round} of ${v.latest} · read-only</span><button class="btn sm primary" data-act="latest">Back to latest</button>`;
+  if (readOnly()) $("readOnly").innerHTML = `<span>Round ${v.round} of ${v.latest} · read-only</span><button class="btn sm primary" data-act="latest" title="Back to the latest round (Esc)"><span class="hide-sm">Back to latest</span><span class="show-sm">Latest</span> <kbd>Esc</kbd></button>`;
 }
 
 // ---------- canvas, detail, routing ----------
 
-const canvas = initCanvas({ onOpen: (id) => select([id]) });
+const canvas = initCanvas({
+  // in comment mode a click on a card comments on that frame
+  onOpen: (id) => (comments.mode() ? comments.startDraft(id) : select([id])),
+  onZoom: (z) => ($("zoomLabel").querySelector(".z")!.textContent = `${Math.round(z * 100)}%`),
+});
 const detail = initDetail({
-  select: (refs) => select(refs),
+  select: (refs) => {
+    select(refs);
+    // in comment mode a click or drag on a capture starts a comment there
+    const spot = comments.mode() ? selection.find((s) => parseRef(s)?.spot) : null;
+    if (spot) comments.startDraft(spot);
+  },
   selection: () => selection,
   afterRender: () => {
     comments.draw();
@@ -121,7 +127,7 @@ function route(animate: boolean) {
     else $("detail").hidden = true;
     comments.draw();
   } else comments.draw();
-  notes.fill();
+  syncNotes();
 }
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -162,13 +168,114 @@ function copyLink(refs = selection) {
   copyText(linkFor(refs), refs.length ? `Copied ${refs.map((s) => `#${s}`).join(", ")}` : "Copied the board link");
 }
 
-/** Side panel: round, PR note and comments on the canvas; flows, note and comments zoomed in. */
-function togglePanel(open = $("sidePanel").hidden) {
-  $("sidePanel").hidden = !open;
-  document.body.classList.toggle("panel-off", !open);
-  $("panelBtn").setAttribute("aria-pressed", String(open));
-  prefs.set("panel", open);
+const isHidden = (id: string) => $(id).hidden !== false;
+
+// ---------- panels: Notes on the left; Comments and History share the right ----------
+
+function setNotes(open: boolean) {
+  $("notesPanel").hidden = !open;
+  $("notesBtn").setAttribute("aria-pressed", String(open));
+  document.body.classList.toggle("notes-open", open);
+  prefs.set("notes", open);
+  syncNotes();
 }
+/** The panel's note follows the zoom: the frame's note zoomed in, the PR note on the canvas. */
+function syncNotes() {
+  const holder = $("panelNote");
+  const key = zoomed ?? "";
+  if (holder.dataset.note !== key) {
+    holder.dataset.note = key;
+    delete holder.dataset.sig;
+  }
+  const f = zoomed ? frameById(zoomed) : null;
+  $("notesScope").textContent = f ? f.title || f.id : "PR";
+  notes.fill();
+}
+function setHistory(open: boolean) {
+  if (open) comments.setMode(false);
+  $("historyPanel").hidden = !open;
+  $("historyBtn").setAttribute("aria-pressed", String(open));
+  syncRight();
+  if (open) {
+    renderHistory();
+    $("roundList").focus({ preventScroll: true });
+  }
+}
+function syncRight() {
+  document.body.classList.toggle("side-open", !$("historyPanel").hidden || comments.mode());
+}
+
+function renderHistory() {
+  if (!view || isHidden("historyPanel")) return;
+  const v = view;
+  const rounds = v.rounds.filter((r) => r.finishedAt != null && r.n <= v.latest).sort((a, b) => b.n - a.n);
+  $("roundList").innerHTML = rounds.length
+    ? rounds.map((r) => `<li class="round${r.n === v.round ? " on" : ""}" role="option" aria-selected="${r.n === v.round}" data-round="${r.n}">
+        <div class="r-top"><b>Round ${r.n}</b>${r.n === v.latest ? `<span class="tag">latest</span>` : ""}<span class="grow"></span><span class="r-when">${ago(r.finishedAt!, true)}</span></div>
+        ${r.summary ? `<div class="r-sum">${escapeHtml(r.summary)}</div>` : ""}
+        <div class="r-by">${escapeHtml(r.by || "agent")}${r.head ? ` · <code>${escapeHtml(r.head.slice(0, 7))}</code>` : ""}</div></li>`).join("")
+      + (v.imagesPurged ? `<li class="r-note">Images were deleted 30 days after the last round. Notes and comments remain.</li>` : "")
+    : `<li class="r-note">No finished rounds yet. Your agent publishes one with each capture pass.</li>`;
+  $("roundList").querySelector(".on")?.scrollIntoView({ block: "nearest" });
+}
+$("roundList").addEventListener("click", (e) => {
+  const li = (e.target as HTMLElement).closest<HTMLElement>("[data-round]");
+  if (li) setRound(Number(li.dataset.round));
+});
+$("roundList").addEventListener("keydown", (e) => {
+  if (!view || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const ns = view.rounds.filter((r) => r.finishedAt != null && r.n <= view!.latest).map((r) => r.n).sort((a, b) => b - a);
+  const i = ns.indexOf(view.round);
+  const n = ns[clamp(i + (e.key === "ArrowDown" ? 1 : -1), 0, ns.length - 1)];
+  if (n != null && n !== view.round) setRound(n);
+});
+
+// ---------- theme ----------
+
+type Theme = "light" | "dark";
+const sysDark = matchMedia("(prefers-color-scheme: dark)");
+let theme: Theme | null = prefs.get<Theme | null>("theme", null);
+const applyTheme = () => {
+  if (theme) document.documentElement.dataset.theme = theme;
+  else delete document.documentElement.dataset.theme;
+};
+function toggleTheme() {
+  theme = (theme ?? (sysDark.matches ? "dark" : "light")) === "dark" ? "light" : "dark";
+  prefs.set("theme", theme);
+  applyTheme();
+  toast(theme === "dark" ? "Dark" : "Light", 800);
+}
+applyTheme();
+
+// ---------- connect, share, view sheet ----------
+
+function closePops() {
+  $("connectPop").hidden = true;
+  $("connectBtn").setAttribute("aria-expanded", "false");
+  document.body.classList.remove("view-open");
+  $("viewBtn").setAttribute("aria-expanded", "false");
+}
+function toggleConnect() {
+  const open = $("connectPop").hidden;
+  closePops();
+  if (!open) return;
+  $<HTMLInputElement>("mcpUrl").value = `${location.origin}/mcp`;
+  $<HTMLInputElement>("boardUrl").value = linkFor([]);
+  $("promptEx").textContent = `${linkFor([])}\nRead my comments on this board and fix what they point at, then capture a new round.`;
+  $("connectPop").hidden = false;
+  $("connectBtn").setAttribute("aria-expanded", "true");
+}
+function share() {
+  const url = linkFor(selection);
+  if (navigator.share) navigator.share({ url, title: document.title }).catch(() => {});
+  else copyLink();
+}
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target as HTMLElement;
+  if (!t.closest("#connectPop, #connectBtn, #viewSheet, #viewBtn")) closePops();
+});
 
 // ---------- data ----------
 
@@ -282,7 +389,16 @@ const ctx: BoardCtx = {
   refresh,
   link: linkFor,
 };
-const comments = initComments(ctx);
+const comments = initComments(ctx, {
+  // Comments and History share the right side: opening one closes the other
+  onMode: (on) => {
+    if (on && !isHidden("historyPanel")) {
+      $("historyPanel").hidden = true;
+      $("historyBtn").setAttribute("aria-pressed", "false");
+    }
+    syncRight();
+  },
+});
 const notes = initNotes(ctx);
 
 document.addEventListener("click", (e) => {
@@ -293,53 +409,92 @@ document.addEventListener("click", (e) => {
     return select([goto.dataset.goto!]);
   }
   const act = t.closest<HTMLElement>("[data-act]")?.dataset.act;
+  const copyId = t.closest<HTMLElement>("[data-copy]")?.dataset.copy;
+  if (copyId) return void copyText($<HTMLInputElement>(copyId).value, "Copied");
   switch (act) {
     case "back": return select([]);
     case "prev": return step(-1);
     case "next": return step(1);
     case "copy": return copyLink();
     case "link": return copyLink(zoomed ? [zoomed] : []);
-    case "comment": return startComment();
     case "board-comment": return comments.startDraft("");
-    case "panel": return togglePanel();
+    case "comments": return comments.setMode(!comments.mode());
+    case "notes": return setNotes(isHidden("notesPanel"));
+    case "notes-edit": return void notes.edit();
+    case "history": return setHistory(isHidden("historyPanel"));
+    case "theme": return toggleTheme();
+    case "connect": return toggleConnect();
+    case "share": return share();
+    case "view": {
+      const open = !document.body.classList.contains("view-open");
+      closePops();
+      document.body.classList.toggle("view-open", open);
+      $("viewBtn").setAttribute("aria-expanded", String(open));
+      return;
+    }
     case "fit": return canvas.fit();
     case "zoom-in": return canvas.zoomIn();
     case "zoom-out": return canvas.zoomOut();
+    case "zoom-100": return canvas.zoomReset();
     case "latest": return setRound(null);
   }
 });
-$<HTMLSelectElement>("roundPick").addEventListener("change", (e) => setRound(Number((e.target as HTMLSelectElement).value)));
 for (const k of document.querySelectorAll<HTMLElement>("[data-mod-c]")) k.textContent = `${MOD}C`;
 
-/** C: zoomed in, on the selected capture or spot (or the frame); on the canvas, on the whole board. */
+/** C: with a spot or capture selected, comment on it; otherwise toggle comment mode (click a frame or a spot). */
 function startComment() {
-  if (!zoomed) return comments.startDraft("");
-  const spot = selection.find((s) => {
+  const spot = zoomed ? selection.find((s) => {
     const r = parseRef(s);
     return r && (r.spot || r.side);
-  });
-  comments.startDraft(spot ?? zoomed);
+  }) : null;
+  if (spot && !comments.isOpen()) return comments.startDraft(spot);
+  comments.setMode(!comments.mode());
+}
+
+/** Esc steps back one layer at a time: a menu, the thread, comment mode, the note being edited, a panel,
+ * an earlier round, a spot inside the frame, then the frame itself. */
+function escape() {
+  if (!$("connectPop").hidden || document.body.classList.contains("view-open")) return closePops();
+  if (notes.escape()) return;
+  if (comments.escape()) return;
+  if (!isHidden("historyPanel")) return setHistory(false);
+  if (!isHidden("notesPanel")) return setNotes(false);
+  if (readOnly()) return setRound(null);
+  if (zoomed && selection.some((s) => s !== zoomed)) return select([zoomed]);
+  if (zoomed) select([]);
 }
 
 document.addEventListener("keydown", (e) => {
   if (inField(e.target)) return;
-  if (comments.key(e)) return void e.preventDefault();
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyC" && !hasTextSelection()) {
     e.preventDefault();
     return copyLink();
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === "Escape") {
-    if (zoomed) select([]);
-    return;
+  if (e.key === "Escape") return void (e.preventDefault(), escape());
+  if (e.key === "Enter" && !$("notesPanel").hidden && notes.edit()) return void e.preventDefault();
+  if (e.key === "Tab") {
+    // on a button or a row Tab moves focus as usual; from the page it steps frames
+    if ((e.target as HTMLElement).closest?.("button, a, [tabindex]")) return;
+    e.preventDefault();
+    return step(e.shiftKey ? -1 : 1);
   }
-  if (e.shiftKey && e.key !== "+") return;
+  if (e.shiftKey) {
+    if (e.code === "KeyC") comments.toggleResolved();
+    else if (e.code === "Digit1" && !zoomed) canvas.fit();
+    else if (e.code === "Digit0" && !zoomed) canvas.zoomReset();
+    else if (e.code === "Equal" && !zoomed) canvas.zoomIn();
+    else return;
+    return void e.preventDefault();
+  }
   if (zoomed && detail.key(e)) return void e.preventDefault();
   switch (e.code) {
     case "KeyJ": case "ArrowRight": if (!zoomed && e.code === "ArrowRight") return; step(1); break;
     case "KeyK": case "ArrowLeft": if (!zoomed && e.code === "ArrowLeft") return; step(-1); break;
     case "KeyC": startComment(); break;
-    case "KeyN": togglePanel(); break;
+    case "KeyN": setNotes(isHidden("notesPanel")); break;
+    case "KeyH": setHistory(isHidden("historyPanel")); break;
+    case "KeyT": toggleTheme(); break;
     case "KeyF": if (zoomed) return; canvas.fit(); break;
     case "Equal": case "NumpadAdd": if (zoomed) return; canvas.zoomIn(); break;
     case "Minus": case "NumpadSubtract": if (zoomed) return; canvas.zoomOut(); break;
@@ -350,6 +505,6 @@ document.addEventListener("keydown", (e) => {
 
 addEventListener("hashchange", () => select(refsFromHash()));
 
-togglePanel(prefs.get("panel", innerWidth > 900));
+setNotes(prefs.get("notes", false));
 if (!boardId) notFound();
 else refresh().then(connect);

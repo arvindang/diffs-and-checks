@@ -37,7 +37,7 @@ No unit tests. Verification is `typecheck` plus `smoke` (scripts/smoke.mjs plays
 - **src/assets.ts**: PNG/JPEG sniffing (type and size from the bytes; SVG and WebP refused), content hash, image id, R2 put/delete, fetch by URL. The Worker never decodes pixels: the visual diff runs in the viewer.
 - **src/index.ts**: router. `/mcp`, `/b/<board>` and `/r/<repo>` (viewer pages with a CSP), `/i/<id>.png|jpg` (public images), `/api/boards/<b>` (`?r=`), `/comments[/<thread>[/<comment>]]`, `/notes[/<frame>]`, `/diff?from&to`, `/ws`, `/captures` (raw upload with the lock, for big rounds), `/api/repos/<r>` and `/recipe`.
 - **src/analytics.ts**, **src/ids.ts**: as in the siblings. Board ids are hashed; frame ids, refs, notes and images are never recorded.
-- **web/**: plain TS, no framework. web/board.ts is the board page: the pan/zoom canvas (cards, flow arrows, auto layout from flows) and the per-frame diff view (side by side, slider, onion skin, pixel diff, pins, comments, notes, keys); web/repo.ts the repo page.
+- **web/**: plain TS, no framework. web/board.ts is the board page shell (bar, panels, keys, theme, history); web/canvas.ts the pan/zoom canvas (cards, flow arrows, auto layout from flows; scroll pans, only pinch zooms); web/detail.ts the per-frame diff view (side by side, onion skin, pixel diff, spots); web/comments.ts and web/notes.ts the Comments and Notes panels; web/repo.ts the repo page. The shell follows Divs & Spans and Infinite CAD: floating grouped bar, Notes panel on the left, Comments or History on the right, phone dock under 820px, light/dark via light-dark() tokens in app.css.
 
 ## Not built yet
 

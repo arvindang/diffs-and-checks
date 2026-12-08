@@ -1,10 +1,10 @@
 // Comments: threads pinned to refs (a spot or region on a capture, a capture, a frame, or "" for the whole board).
-// Zoomed in, threads with a spot show as numbered pins on the capture and the frame's threads are listed beside it;
-// on the canvas each card shows its open-thread count and the side panel lists every thread.
-// C comments on the selection (or the board). Ported from Paths & Points' web/comments.ts.
+// Zoomed in, threads with a spot show as numbered pins on the capture; on the canvas each card shows its open-thread count.
+// Comment mode is the right panel (#commentsPanel): Open/Resolved threads, scoped to the zoomed frame.
+// Popover keys as in Divs & Spans: ↵ posts, ⇧↵ new line, ⌘↵ posts then resolves (or reopens), Esc closes.
 import type { Thread, ThreadComment } from "../src/collab.ts";
 import { parseRef } from "../src/schema.ts";
-import { $, ago, api, authorColor, commenter, ensureName, escapeHtml, renameCommenter, toast } from "./host";
+import { $, MOD, ago, api, authorColor, commenter, ensureName, escapeHtml, renameCommenter, toast } from "./host";
 import { type BoardCtx, clamp } from "./shared";
 
 interface Draft { ref: string; round: number }
@@ -16,15 +16,22 @@ const avatar = (c: { authorKind: string; authorId: string; authorName: string })
   `<span class="av" style="--c:${c.authorKind === "agent" ? "var(--accent)" : authorColor(c.authorId)}">${escapeHtml(initials(c))}</span>`;
 const refLabel = (ref: string) => (ref ? `#${ref}` : "whole board");
 
-export function initComments(ctx: BoardCtx) {
-  const pop = $("thread"), panel = $("sidePanel");
-  const allList = $("commentsList"), frameList = $("frameThreads");
+type Filter = "open" | "resolved";
+
+export function initComments(ctx: BoardCtx, hooks: { onMode(on: boolean): void }) {
+  const pop = $("thread"), panel = $("commentsPanel");
+  const list = $("commentsList"), scopeEl = $("commentsScope");
   const nameInput = panel.querySelector<HTMLInputElement>("input[name=me]")!;
-  const resolvedBox = panel.querySelector<HTMLInputElement>("input[name=resolved]")!;
-  const count = $("commentCount");
+  const count = $("commentCount"), btn = $("commentBtn");
+  const form = pop.querySelector("form")!;
+  const ta = form.querySelector("textarea")!;
+  const submit = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
 
   const threads = new Map<string, Thread>();
-  let showResolved = false;
+  let on = false;
+  let filter: Filter = "open";
+  /** "Show all" drops the zoomed frame's scope until the zoom changes. */
+  let scopeAll = false, scopeFrame: string | null = null;
   let active: Active = null;
   let wanted = new URLSearchParams(location.search).get("c");
   const base = `/api/boards/${ctx.boardId}/comments`;
@@ -36,7 +43,7 @@ export function initComments(ctx: BoardCtx) {
   const asThread = (r: unknown) => ((r as { thread?: Thread }).thread ?? r) as Thread;
 
   const activeId = () => (active && "id" in active ? active.id : null);
-  const visible = (t: Thread) => t.comments.length > 0 && (t.status === "open" || showResolved || t.id === activeId());
+  const visible = (t: Thread) => t.comments.length > 0 && (t.status === "open" || (on && filter === "resolved") || t.id === activeId());
   /** Where a thread points now: a ref, "" for the board, or null when its target was removed. */
   const where = (t: Thread): string | null => (t.target.status === "removed" || t.target.status === "unknown" ? null : (t.target.ref ?? t.anchor.ref));
   const frameOf = (t: Thread) => {
@@ -131,39 +138,49 @@ export function initComments(ctx: BoardCtx) {
     return null;
   }
 
+  /** The free strip between the open side panels. */
+  function bounds() {
+    let left = 0, right = innerWidth;
+    for (const el of document.querySelectorAll<HTMLElement>(".side-panel:not([hidden])")) {
+      const r = el.getBoundingClientRect();
+      if (!r.width) continue;
+      if (el.classList.contains("left")) left = Math.max(left, r.right);
+      else right = Math.min(right, r.left);
+    }
+    return { left, right };
+  }
+
   function placePopover() {
     if (!active || pop.hidden) return;
+    // phones: the popover is a bottom sheet (CSS); clear any desktop position
     if (matchMedia("(max-width: 720px)").matches) {
       pop.style.left = pop.style.top = "";
       return;
     }
+    const { left, right } = bounds();
     const a = anchorEl()?.getBoundingClientRect();
     const w = pop.offsetWidth || 320, h = pop.offsetHeight || 200;
     const top0 = $("bar").getBoundingClientRect().bottom + 8;
-    let x = innerWidth - w - 16, y = top0 + 40;
-    if (a && a.bottom > top0 && a.top < innerHeight) {
+    const maxX = right - w - 12, minX = left + 12;
+    let x = maxX, y = top0 + 40;
+    const onScreen = a && a.bottom > top0 && a.top < innerHeight && a.right > left && a.left < right;
+    if (onScreen) {
       if (a.width < 60) {
         // a pin: beside it
         x = a.right + 10;
-        if (x + w > innerWidth - 8) x = a.left - w - 10;
+        if (x > maxX) x = a.left - w - 10;
         y = a.top - 12;
       } else {
         // a capture or card: beside it when there's room, else over its top right
-        x = a.right + 12 + w < innerWidth ? a.right + 12 : a.right - w - 12;
+        x = a.right + 12 <= maxX ? a.right + 12 : Math.min(a.right, right) - w - 12;
         y = Math.max(top0, a.top);
       }
+    } else {
+      // opened from the list (or nothing to point at): beside the panel, lined up with the clicked row
+      const row = list.querySelector<HTMLElement>(`.c-row[data-row="${"draft" in active ? "" : active.id}"]`)?.getBoundingClientRect();
+      if (row && row.height) y = row.top;
     }
-    // Never cover the comment list: keep left of whichever side column is showing.
-    const side = [...document.querySelectorAll<HTMLElement>("#sidePanel, .detail-side")].find((el) => el.getClientRects().length)?.getBoundingClientRect();
-    if (side && side.width && x + w > side.left - 8) {
-      x = side.left - w - 12;
-      if (!a || a.left >= side.left) {
-        // opened from the list (or nothing to point at): line up with the clicked row
-        const row = document.querySelector<HTMLElement>(`.c-row[data-row="${"draft" in active ? "" : active.id}"]`)?.getBoundingClientRect();
-        if (row && row.left >= side.left) y = row.top;
-      }
-    }
-    pop.style.left = `${clamp(x, 8, Math.max(8, innerWidth - w - 8))}px`;
+    pop.style.left = `${clamp(x, minX, Math.max(minX, maxX))}px`;
     pop.style.top = `${clamp(y, top0, Math.max(top0, innerHeight - h - 8))}px`;
   }
   document.addEventListener("scroll", placePopover, { passive: true, capture: true });
@@ -184,7 +201,7 @@ export function initComments(ctx: BoardCtx) {
       const gone = t.target.status === "removed" ? " (removed)" : t.target.status === "unknown" ? " (detached)" : "";
       head = `<span class="chip${w == null ? " gone" : ""}" data-act="goto" title="${escapeHtml(t.target.message ?? "Show it")}">${escapeHtml(refLabel(t.anchor.ref) + moved + gone)}</span>
         <span class="grow"></span>
-        <button class="btn sm" data-act="${t.status === "open" ? "resolve" : "reopen"}">${t.status === "open" ? "Resolve" : "Reopen"}</button>
+        <button class="btn sm" data-act="${t.status === "open" ? "resolve" : "reopen"}" title="${t.status === "open" ? "Resolve" : "Reopen"} (${MOD}↵ sends what you typed first)">${t.status === "open" ? "Resolve" : "Reopen"}</button>
         <button class="btn sm" data-act="copy" title="Copy a link to this thread">Link</button>`;
       items = t.comments
         .map((c: ThreadComment) => `<div class="item-c">${avatar(c)}<div><div class="meta"><b>${escapeHtml(c.authorName)}</b> <span>${ago(c.createdAt)}</span>${
@@ -196,8 +213,9 @@ export function initComments(ctx: BoardCtx) {
     }
     pop.querySelector(".head")!.innerHTML = `${head}<button class="x" data-act="close" title="Close (Esc)">×</button>`;
     pop.querySelector(".items")!.innerHTML = items;
-    pop.querySelector("textarea")!.placeholder = "draft" in active ? "Say what should change…" : "Reply…";
-    pop.querySelector("button[type=submit]")!.innerHTML = `${"draft" in active ? "Comment" : "Reply"} <kbd>↵</kbd>`;
+    ta.placeholder = "draft" in active ? "Say what should change…" : "Reply…";
+    submit.innerHTML = `<span class="label">Post</span> <kbd>↵</kbd>`;
+    form.querySelector<HTMLElement>(".as")!.innerHTML = me.name ? `as <b style="color:${authorColor(me.id)}">${escapeHtml(me.name)}</b>` : "";
     placePopover();
   }
 
@@ -207,6 +225,7 @@ export function initComments(ctx: BoardCtx) {
     if (!t) return;
     active = { id };
     setUrlThread(id);
+    setMode(true);
     renderPopover();
     const w = where(t);
     if (reveal && w) ctx.select([w]);
@@ -224,9 +243,10 @@ export function initComments(ctx: BoardCtx) {
     if (!v) return;
     active = { draft: { ref, round: v.round } };
     setUrlThread(null);
+    setMode(true);
     renderPopover();
     draw();
-    pop.querySelector("textarea")!.focus();
+    ta.focus();
   }
 
   pop.addEventListener("click", async (e) => {
@@ -247,9 +267,7 @@ export function initComments(ctx: BoardCtx) {
           return;
         case "resolve":
         case "reopen":
-          if (t) upsert(asThread(await api(`${base}/${t.id}`, "PATCH", { status: b.dataset.act === "resolve" ? "resolved" : "open", author: author() })));
-          if (b.dataset.act === "resolve" && !showResolved) close();
-          return;
+          return await toggleStatus();
         case "delete":
           if (t && confirm("Delete this comment?")) {
             const r = await api<{ thread?: Thread | null }>(`${base}/${t.id}/${b.dataset.comment}`, "DELETE", { secret: commenter().secret });
@@ -264,14 +282,21 @@ export function initComments(ctx: BoardCtx) {
     }
   });
 
-  const form = pop.querySelector("form")!;
+  async function toggleStatus() {
+    const t = active && "id" in active ? threads.get(active.id) : null;
+    if (!t) return;
+    const resolving = t.status === "open";
+    upsert(asThread(await api(`${base}/${t.id}`, "PATCH", { status: resolving ? "resolved" : "open", author: author() })));
+    if (resolving && !(on && filter === "resolved")) close();
+  }
+
   let sending = false;
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const ta = form.querySelector("textarea")!;
+  /** Post what's typed (a new thread or a reply); true when it was saved. */
+  async function send(): Promise<boolean> {
     const body = ta.value.trim();
-    if (!body || !active || sending) return;
+    if (!body || !active || sending) return false;
     sending = true;
+    submit.disabled = true;
     try {
       if ("draft" in active) {
         const d = active.draft;
@@ -283,20 +308,36 @@ export function initComments(ctx: BoardCtx) {
         upsert(asThread(await api(`${base}/${active.id}`, "POST", { body, author: author() })));
         ta.value = "";
       }
+      return true;
     } catch (err) {
       toast((err as Error).message || "Couldn't save the comment");
+      return false;
     } finally {
       sending = false;
+      submit.disabled = false;
     }
+  }
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    send();
   });
-  form.addEventListener("keydown", (e) => {
-    // Enter sends, Shift+Enter is a new line
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+  ta.addEventListener("keydown", (e) => {
+    // page keys don't fire while typing
+    e.stopPropagation();
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) {
+      // ⌘↵: send what's typed, then resolve (or reopen) the thread; a draft just posts
       e.preventDefault();
-      form.requestSubmit();
+      (async () => {
+        const wasDraft = !!active && "draft" in active;
+        if (ta.value.trim() && !(await send())) return;
+        if (!wasDraft) await toggleStatus().catch((err) => toast((err as Error).message));
+      })();
+    } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      send();
     } else if (e.key === "Escape") {
       e.preventDefault();
-      (e.target as HTMLElement).blur();
+      ta.blur();
       close();
     }
   });
@@ -322,28 +363,72 @@ export function initComments(ctx: BoardCtx) {
   }
   function drawLists() {
     const all = [...threads.values()].filter((t) => t.comments.length);
-    const openCount = all.filter((t) => t.status === "open").length;
-    count.textContent = openCount ? String(openCount) : "";
-    const n = numbers();
-    const shown = all.filter((t) => t.status === "open" || showResolved);
-    allList.innerHTML = rows(shown, n, `No ${showResolved ? "" : "open "}comments. Press <kbd>C</kbd> to comment on the board, or zoom into a frame and click a spot.`);
+    const counts = { open: all.filter((t) => t.status === "open").length, resolved: all.filter((t) => t.status === "resolved").length };
+    count.textContent = String(counts.open);
+    count.hidden = !counts.open;
+    for (const b of panel.querySelectorAll<HTMLElement>("[data-filter]")) {
+      const f = b.dataset.filter as Filter;
+      b.setAttribute("aria-pressed", String(f === filter));
+      const span = b.querySelector("span");
+      if (span) span.textContent = String(counts[f]);
+    }
     const fid = ctx.openFrame();
-    if (fid) frameList.innerHTML = rows(shown.filter((t) => frameOf(t) === fid), n, `No comments on this frame. Click or drag on a capture, then press <kbd>C</kbd>.`);
+    if (fid !== scopeFrame) (scopeFrame = fid), (scopeAll = false);
+    const scoped = !!fid && !scopeAll;
+    const name = fid ? (ctx.view()?.frames.find((f) => f.id === fid)?.title || fid) : "";
+    scopeEl.hidden = !scoped;
+    scopeEl.innerHTML = scoped ? `On <b>${escapeHtml(name)}</b> · <button class="link" data-act="scope-all">Show all</button>` : "";
+    if (!on) return;
+    const shown = all.filter((t) => t.status === filter && (!scoped || frameOf(t) === fid));
+    const empty = filter === "resolved"
+      ? "Nothing resolved yet."
+      : fid
+        ? "Click a spot on a capture, or drag a region, to comment."
+        : "Click a frame to comment on it, or + Board comment.";
+    list.innerHTML = rows(shown, numbers(), empty);
   }
-  for (const list of [allList, frameList]) {
-    list.addEventListener("click", (e) => {
-      const r = (e.target as HTMLElement).closest<HTMLElement>("[data-row]");
-      if (r) open(r.dataset.row!, true);
-    });
-  }
+  panel.addEventListener("click", (e) => {
+    const el = e.target as HTMLElement;
+    const r = el.closest<HTMLElement>("[data-row]");
+    if (r) return open(r.dataset.row!, true);
+    if (el.closest("[data-act=scope-all]")) {
+      scopeAll = true;
+      return draw();
+    }
+    const f = el.closest<HTMLElement>("[data-filter]")?.dataset.filter as Filter | undefined;
+    if (f && f !== filter) {
+      filter = f;
+      draw();
+    }
+  });
   nameInput.value = commenter().name;
   nameInput.placeholder = "Your name";
-  nameInput.addEventListener("change", () => (nameInput.value = renameCommenter(nameInput.value).name));
-  nameInput.addEventListener("keydown", (e) => e.key === "Enter" && nameInput.blur());
-  resolvedBox.addEventListener("change", () => {
-    showResolved = resolvedBox.checked;
-    draw();
+  nameInput.addEventListener("change", () => {
+    nameInput.value = renameCommenter(nameInput.value).name;
+    if (active) renderPopover();
   });
+  nameInput.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter" || e.key === "Escape") nameInput.blur();
+  });
+
+  // ---------- mode ----------
+
+  function setMode(next: boolean) {
+    if (next === on) return;
+    on = next;
+    panel.hidden = !on;
+    btn.setAttribute("aria-pressed", String(on));
+    document.body.classList.toggle("commenting", on);
+    if (on) nameInput.value = commenter().name;
+    else if (active) {
+      active = null;
+      setUrlThread(null);
+      pop.hidden = true;
+    }
+    hooks.onMode(on);
+    draw();
+  }
 
   // ---------- data ----------
 
@@ -362,6 +447,7 @@ export function initComments(ctx: BoardCtx) {
     for (const t of list) threads.set(t.id, t);
     if (active && "id" in active && !threads.has(active.id)) (active = null), (pop.hidden = true);
     if (active && "id" in active) renderPopover();
+    draw();
     if (wanted && threads.has(wanted)) {
       const id = wanted;
       wanted = null;
@@ -379,10 +465,24 @@ export function initComments(ctx: BoardCtx) {
     },
     startDraft,
     isOpen: () => !!active,
-    /** Esc closes the popover. */
-    key(e: KeyboardEvent): boolean {
-      if (e.key === "Escape" && active) return close(), true;
-      return false;
+    mode: () => on,
+    setMode,
+    /** Shift+C: switch the panel between Open and Resolved (opening it on Resolved when closed). */
+    toggleResolved() {
+      if (!on) {
+        filter = "resolved";
+        setMode(true);
+        return;
+      }
+      filter = filter === "open" ? "resolved" : "open";
+      draw();
+    },
+    /** Esc: close the popover, else leave comment mode. */
+    escape(): boolean {
+      if (active) close();
+      else if (on) setMode(false);
+      else return false;
+      return true;
     },
   };
 }

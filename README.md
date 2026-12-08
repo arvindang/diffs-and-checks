@@ -43,7 +43,28 @@ The agent posts the PR comment (thumbnails, flows, open comments, the link) with
 
 ## Viewer keys
 
-`F` fit, `+`/`-` zoom, `J`/`K` next/previous frame, `O` onion skin, `D` diff overlay, `1`–`3` viewport, `C` comment, `N` side panel, `⌘C` copy link, `Esc` back to the canvas.
+Same shell as Divs & Spans and Infinite CAD: every control shows its key, and tooltips name it when the bar is too narrow for keycaps.
+
+| Key | Does |
+|---|---|
+| Scroll, drag, Space+drag, middle-drag | Pan the canvas (Shift+scroll pans sideways) |
+| Pinch | Zoom the canvas (the only gesture that zooms; Safari's page zoom is blocked) |
+| + / − | Zoom in / out |
+| Shift+1 or F / Shift+0 | Fit every frame / 100% |
+| Click a frame | Zoom into its diff |
+| J / K, Tab / Shift+Tab | Next / previous frame (← / → when zoomed in) |
+| O / D / 1–3 | Zoomed in: onion skin / pixel diff / viewport |
+| Click / drag a capture | Point at a spot / a region |
+| ⌘C / Ctrl+C | Copy a link to the selection (or the board); copies highlighted text instead when there is some |
+| C | Comment mode: click a frame or a spot to comment on it; with a spot selected, comment on it. The panel lists threads (only the zoomed frame's when zoomed in) |
+| Shift+C | Show resolved threads |
+| ↵ / Shift+↵ / ⌘↵ | In a comment: post / new line / post and resolve (or reopen) |
+| N | Notes panel: the PR note on the canvas, the frame's note zoomed in. ↵ or double-click edits, ⌘↵ or Esc saves, Cancel discards |
+| H | History: every round; ↑ / ↓ steps through them (an earlier round is read-only) |
+| T | Light / dark (follows the system until you pick) |
+| Esc | Step back: a menu, the thread, comment mode, the note being edited, a panel, an earlier round, a spot, then back to the canvas |
+
+On phones (under 820px) the tools move to a dock at the bottom, view settings to a View sheet, panels open as sheets, and Share uses the share sheet.
 
 ## Deploy
 

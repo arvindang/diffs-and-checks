@@ -20,7 +20,10 @@ export const diffBadge = (f: FrameView) => `<span class="tag d-${f.diff}" title=
 export const changeBadge = (f: FrameView, round: number) =>
   round > 1 && f.change !== "same" ? `<span class="tag c-${f.change}" title="Versus round ${round - 1}">${f.change === "new" ? `new in r${round}` : `updated in r${round}`}</span>` : "";
 
-export function initCanvas(opts: { onOpen(id: string): void }) {
+/** Room the floating bar takes at the top of the stage. */
+const TOP_CHROME = 56;
+
+export function initCanvas(opts: { onOpen(id: string): void; onZoom?(z: number): void }) {
   const stage = $("stage"), world = $("world"), empty = $("canvasEmpty");
   let view: View = { x: 0, y: 0, z: 1 };
   let lay: Layout | null = null;
@@ -31,14 +34,23 @@ export function initCanvas(opts: { onOpen(id: string): void }) {
   const apply = () => {
     world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
     stage.style.setProperty("--z", String(view.z));
+    opts.onZoom?.(view.z);
   };
+  const panelW = (v: string) => (parseFloat(getComputedStyle(document.body).getPropertyValue(v)) || 0) + 12;
+  const dock = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dock")) || 0;
   function fit(box: Box | null = lay?.bounds ?? null, max = 1.25) {
     if (!box) return;
     const r = stage.getBoundingClientRect();
     const m = r.width < 600 ? 20 : 56;
-    view.z = clamp(Math.min((r.width - 2 * m) / box.w, (r.height - 2 * m) / box.h), 0.05, max);
-    view.x = (r.width - box.w * view.z) / 2 - box.x * view.z;
-    view.y = (r.height - box.h * view.z) / 2 - box.y * view.z;
+    // the bar floats over the top of the stage (and the dock over the bottom on phones)
+    const top = TOP_CHROME + m / 2, bottom = m + dock();
+    // and the open side panels over its sides (phones show them as sheets over the dock instead)
+    const wide = r.width > 820, cls = document.body.classList;
+    const left = m + (wide && cls.contains("notes-open") ? panelW("--left-w") : 0);
+    const right = m + (wide && cls.contains("side-open") ? panelW("--right-w") : 0);
+    view.z = clamp(Math.min((r.width - left - right) / box.w, (r.height - top - bottom) / box.h), 0.05, max);
+    view.x = left + (r.width - left - right - box.w * view.z) / 2 - box.x * view.z;
+    view.y = top + (r.height - top - bottom - box.h * view.z) / 2 - box.y * view.z;
     apply();
   }
   function zoomAt(factor: number, sx: number, sy: number) {
@@ -126,16 +138,21 @@ export function initCanvas(opts: { onOpen(id: string): void }) {
 
   // ---------- input ----------
 
+  // Pan: two-finger scroll, a drag (on a card it only pans once it moves), Space+drag, middle-button drag.
+  // Zoom: only a pinch (trackpad ctrl+wheel, Safari gesture events, two fingers on touch), +/−, Fit and 100%.
   const pointers = new Map<number, { x: number; y: number }>();
   let press: { x: number; y: number; vx: number; vy: number; card: string | null; moved: boolean } | null = null;
   let pinch: { d: number; mx: number; my: number } | null = null;
+  let spaceDown = false;
   const pinchState = () => {
     const [a, b] = [...pointers.values()];
     return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   };
 
   stage.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const middle = e.pointerType === "mouse" && e.button === 1;
+    if (e.pointerType === "mouse" && e.button !== 0 && !middle) return;
+    if (middle) e.preventDefault(); // no autoscroll
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     stage.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
@@ -143,8 +160,10 @@ export function initCanvas(opts: { onOpen(id: string): void }) {
       press = null;
       return;
     }
-    const card = (e.target as HTMLElement).closest<HTMLElement>("[data-card]")?.dataset.card ?? null;
-    press = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, card, moved: false };
+    // Space or the middle button: always a pan, never a click on a card
+    const card = spaceDown || middle ? null : ((e.target as HTMLElement).closest<HTMLElement>("[data-card]")?.dataset.card ?? null);
+    press = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, card, moved: spaceDown || middle };
+    if (press.moved) stage.classList.add("panning");
   });
   stage.addEventListener("pointermove", (e) => {
     if (!pointers.has(e.pointerId)) return;
@@ -176,6 +195,21 @@ export function initCanvas(opts: { onOpen(id: string): void }) {
   };
   stage.addEventListener("pointerup", up);
   stage.addEventListener("pointercancel", up);
+  stage.addEventListener("auxclick", (e) => e.button === 1 && e.preventDefault());
+
+  const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
+  addEventListener("keydown", (e) => {
+    if (e.code !== "Space" || typing(e.target) || document.body.classList.contains("zoomed")) return;
+    e.preventDefault();
+    if (!spaceDown) (spaceDown = true), stage.classList.add("space");
+  });
+  const spaceUp = () => {
+    spaceDown = false;
+    stage.classList.remove("space");
+  };
+  addEventListener("keyup", (e) => e.code === "Space" && spaceUp());
+  addEventListener("blur", spaceUp);
+
   // Safari's trackpad pinch arrives as gesture* events (and sometimes as ctrl+wheel too). Never let it zoom the
   // page: on the canvas it zooms the canvas; zoomed into a frame it does nothing.
   type GestureLike = Event & { scale: number; clientX: number; clientY: number };
@@ -199,18 +233,20 @@ export function initCanvas(opts: { onOpen(id: string): void }) {
 
   stage.addEventListener("wheel", (e) => {
     e.preventDefault();
-    if (e.ctrlKey && gesture) gesture.viaWheel = true;
     const r = stage.getBoundingClientRect();
-    // a pinch (ctrlKey) or a mouse wheel zooms; a trackpad's two-finger scroll pans
-    const mouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Number.isInteger(e.deltaY));
-    if (e.ctrlKey || e.metaKey || mouseWheel) {
-      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX - r.left, e.clientY - r.top);
-    } else {
-      view.x -= e.deltaX;
-      view.y -= e.deltaY;
-      apply();
+    const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
+    if (e.ctrlKey) {
+      // a pinch: only zoom there is besides the keys and buttons
+      if (gesture) gesture.viaWheel = true;
+      const dy = clamp(e.deltaY * k, -50, 50);
+      zoomAt(Math.exp(-dy * 0.01), e.clientX - r.left, e.clientY - r.top);
+      return;
     }
+    // scroll pans (a mouse wheel too); Shift turns a vertical wheel sideways
+    const sideways = e.shiftKey && !e.deltaX;
+    view.x -= (sideways ? e.deltaY : e.deltaX) * k;
+    view.y -= (sideways ? 0 : e.deltaY) * k;
+    apply();
   }, { passive: false });
   addEventListener("resize", () => !fitted || apply());
 
@@ -219,6 +255,8 @@ export function initCanvas(opts: { onOpen(id: string): void }) {
     fit: () => fit(),
     zoomIn: () => zoomAt(1.25, ...center()),
     zoomOut: () => zoomAt(0.8, ...center()),
+    /** Shift+0: 100% around the middle of the stage. */
+    zoomReset: () => zoomAt(1 / view.z, ...center()),
     /** Canvas order for J/K. */
     order: () => lay?.order ?? [],
     cardEl: (id: string) => world.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`),

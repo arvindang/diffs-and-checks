@@ -1,8 +1,12 @@
 // The repo page (/r/<id>): every board of a repo sorted by what needs you, the run recipe (markdown, editable)
 // and the viewport presets the agent captures at. Also the home page's copy button (body.home).
 import type { BoardSummary, Notes, RepoView } from "../src/collab.ts";
-import { $, HttpError, MOD, ago, api, byline, copyText, ensureName, escapeHtml, statusPill, toast } from "./host";
+import { $, HttpError, MOD, ago, api, byline, copyText, ensureName, escapeHtml, prefs, statusPill, toast } from "./host";
 import { renderMarkdown } from "./markdown";
+
+// the theme picked on a board (T) applies here too; otherwise the system's
+const theme = prefs.get<string | null>("theme", null);
+if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
 
 // ---------- home ----------
 

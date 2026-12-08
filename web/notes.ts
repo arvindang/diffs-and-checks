@@ -1,10 +1,10 @@
 // Notes: one PR-wide markdown note per board and one per frame, edited in place. People and agents both write them.
 // Saves carry the version they started from, so two editors can't silently overwrite each other (409 → pick).
 // Ref links in markdown ([text](#settings.after@412x230), or a link to this board with #refs) select and scroll.
-// Ported from Paths & Points' web/notes.ts.
+// As in Divs & Spans: double-click the note to edit, ⌘↵ or Esc saves (Esc just stops when nothing changed), Cancel discards.
 import type { Notes } from "../src/collab.ts";
 import { parseRef } from "../src/schema.ts";
-import { MOD, HttpError, ago, api, byline, ensureName, escapeHtml, toast } from "./host";
+import { $, MOD, HttpError, ago, api, byline, ensureName, escapeHtml, toast } from "./host";
 import { renderMarkdown } from "./markdown";
 import type { BoardCtx } from "./shared";
 
@@ -34,12 +34,14 @@ export function initNotes(ctx: BoardCtx) {
     return `<form class="note-edit">
       ${s ? `<div class="banner">${byline(s.updatedBy, s.updatedByKind)} just saved this note. <button type="button" class="btn sm" data-act="note-theirs">Use theirs</button> <button type="button" class="btn sm" data-act="note-mine">Keep mine</button></div>` : ""}
       <textarea spellcheck="true" rows="${e.key ? 4 : 6}" placeholder="Markdown. Link to frames, spots and checks with [text](#settings.after@412x230)."></textarea>
-      <div class="form-row"><button type="button" class="btn sm" data-act="note-cancel">Cancel <kbd>Esc</kbd></button><button type="submit" class="btn sm primary">Save <kbd>${MOD}↵</kbd></button></div>
+      <div class="form-row"><button type="button" class="btn sm" data-act="note-cancel">Cancel</button><button type="submit" class="btn sm primary">Save <kbd>${MOD}↵</kbd></button></div>
     </form>`;
   }
 
   /** Fill every note placeholder on the page (the board's renders them empty). */
   function fill() {
+    // a zoom change moved the placeholder off the note being edited: drop the edit when it's unchanged, else keep the draft for when it's back
+    if (editing && !dirty() && ![...document.querySelectorAll<HTMLElement>("[data-note]")].some((el) => el.dataset.note === editing!.key)) editing = null;
     for (const el of document.querySelectorAll<HTMLElement>("[data-note]")) {
       const key = el.dataset.note!;
       if (editing?.key === key) {
@@ -167,20 +169,47 @@ export function initNotes(ctx: BoardCtx) {
     const ta = ev.target as HTMLTextAreaElement;
     if (editing && ta.matches(".note-edit textarea")) editing.draft = ta.value;
   });
-  document.addEventListener("keydown", (ev) => {
+  // capture, so page keys (Esc leaves the panel) don't fire while typing a note
+  addEventListener("keydown", (ev) => {
     const ta = ev.target as HTMLElement;
     if (!editing || !ta.matches?.(".note-edit textarea")) return;
     if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
       ev.preventDefault();
+      ev.stopPropagation();
       save();
     } else if (ev.key === "Escape") {
       ev.preventDefault();
-      if (!dirty() || confirm("Discard your changes to the note?")) stop();
+      ev.stopPropagation();
+      escape();
     }
+  }, true);
+  document.addEventListener("dblclick", (ev) => {
+    const t = ev.target as HTMLElement;
+    if (t.closest("a, button, .note-edit")) return;
+    if (t.closest("#panelNote")) startEdit();
   });
+
+  /** Esc while editing: save when changed, else just stop. */
+  function escape(): boolean {
+    if (!editing) return false;
+    if (dirty()) save();
+    else stop();
+    return true;
+  }
+  /** Edit the panel note (whichever key #panelNote shows); false when already editing it. */
+  function startEdit(): boolean {
+    const key = $("panelNote")?.dataset.note;
+    if (key == null || editing?.key === key) return false;
+    if (editing && dirty() && !confirm("Discard your changes to the other note?")) return false;
+    edit(key);
+    return true;
+  }
 
   return {
     fill,
+    edit: startEdit,
+    editing: () => !!editing,
+    escape,
     setAll(all: { board: Notes; frames: Notes[] }) {
       notes.clear();
       notes.set("", all.board);
